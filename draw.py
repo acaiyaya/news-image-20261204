@@ -1,7 +1,7 @@
 """Render the 4 December edition using Pillow and DejaVu Sans."""
 
 from functools import cache
-from math import cos, pi, sin
+from math import cos, dist, pi, sin
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
@@ -75,22 +75,22 @@ REGION_TAGS = {
     "India": "INDIA",
 }
 
-# Geographic coordinates locate the pin; offsets make room for the story numbers.
+# Geographic coordinates locate the pin. Pixel offsets separate the badges.
 MAP_POINTS = (
-    ("Kyiv", (1,), 30.52, 50.45, 6, 10),
-    ("Moscow", (1,), 37.62, 55.76, 19, -11),
-    ("Pyongyang", (2,), 125.76, 39.04, 14, -11),
-    ("Beijing", (2,), 116.41, 39.90, -15, -11),
-    ("Rome", (3,), 12.50, 41.90, -16, 11),
-    ("Washington", (4,), -77.04, 38.91, -13, 12),
-    ("Hormuz", (5,), 56.36, 26.57, -5, 23),
-    ("Oslo", (6,), 10.75, 59.91, 1, -14),
-    ("London", (8, 38), -0.13, 51.51, -29, -11),
-    ("Çorum", (10,), 34.95, 40.55, 22, 12),
-    ("New Delhi", (14,), 77.21, 28.61, -12, 15),
-    ("Kathmandu", (16,), 85.32, 27.72, 12, 14),
-    ("Seoul", (22,), 126.98, 37.57, 19, 10),
-    ("Ottawa", (31,), -75.70, 45.42, 7, -12),
+    ("Kyiv", (1,), 30.52, 50.45, -8, -21),
+    ("Moscow", (1,), 37.62, 55.76, 23, -18),
+    ("Pyongyang", (2,), 125.76, 39.04, 8, -26),
+    ("Beijing", (2,), 116.41, 39.90, 7, 42),
+    ("Rome", (3,), 12.50, 41.90, -15, 38),
+    ("Washington", (4,), -77.04, 38.91, -8, 35),
+    ("Hormuz", (5,), 56.36, 26.57, 9, 44),
+    ("Oslo", (6,), 10.75, 59.91, -21, -16),
+    ("London", (8, 38), -0.13, 51.51, -46, 11),
+    ("Çorum", (10,), 34.95, 40.55, -3, 45),
+    ("New Delhi", (14,), 77.21, 28.61, 21, 43),
+    ("Kathmandu", (16,), 85.32, 27.72, 3, -32),
+    ("Seoul", (22,), 126.98, 37.57, 38, 28),
+    ("Ottawa", (31,), -75.70, 45.42, 22, -23),
 )
 
 SMALL_SCENES = (
@@ -103,8 +103,8 @@ TIMELINE = (
     ("00:00", "Kyiv mourning", "underway"),
     ("01:00", "Kyiv toll at 13", "Berlin calls envoy"),
     ("04:58", "Thu mall strike", "4 killed"),
-    ("08:00", "Kim return", "report slot"),
-    ("12:00", "Italy strike", "midday check"),
+    ("08:00", "Kim returns", "KCNA reports"),
+    ("12:00", "Italy strike", "at full swing"),
     ("13:30", "U.S. jobs due", "92,000 forecast"),
     ("20:00", "Italy rail strike", "set to end"),
     ("23:59", "Friday closes", "on UTC clock"),
@@ -204,18 +204,23 @@ def bridge(draw):
 
 
 def strike(draw):
-    for x in (5, 47, 91, 135):
-        stroke(draw, ((x, 96), (x+20, 88)), LINE)
-    train(draw, 54, 22, GRAY)
-    stroke(draw, ((41, 50), (178, 50)), INK, 3)
-    for x, y in ((32, 53), (78, 60), (125, 50), (159, 61)):
-        stroke(draw, ((x-7,y-1),(x-7,94)), INK)
-        disk(draw, x+7, y+8, 6)
-        poly(draw, ((x+3,y+15),(x+12,y+15),(x+17,95),(x,95)))
-        box(draw, (x-18,y-15,x+4,y+1), ACCENT)
-        stroke(draw, ((x-14,y-10),(x,y-10)), WHITE)
-        stroke(draw, ((x-14,y-6),(x-4,y-6)), WHITE, 1)
-    stroke(draw, ((1, 97), (182, 97)), INK, 2)
+    for x in range(9, 176, 13):
+        stroke(draw, ((x, 33), (x, 38)), GRAY, 3)
+    stroke(draw, ((6, 32), (177, 32)), INK, 3)
+    stroke(draw, ((6, 39), (177, 39)), GRAY, 2)
+    train(draw, 35, 5, INK)
+
+    for x in (53, 105, 157):
+        stroke(draw, ((x-19, 60), (x-19, 85)), GRAY, 3)
+        box(draw, (x-32, 48, x-7, 62), ACCENT)
+        stroke(draw, ((x-27, 53), (x-12, 53)), WHITE, 2)
+        stroke(draw, ((x-25, 57), (x-14, 57)), WHITE, 2)
+        disk(draw, x, 66, 6)
+        box(draw, (x-5, 74, x+5, 87))
+        stroke(draw, ((x-19, 72), (x-13, 78), (x-5, 76)), INK, 3)
+        stroke(draw, ((x+4, 75), (x+9, 84)), INK, 3)
+        stroke(draw, ((x-3, 85), (x-6, 99)), INK, 4)
+        stroke(draw, ((x+3, 85), (x+6, 99)), INK, 4)
 
 
 def jobs(draw):
@@ -418,8 +423,25 @@ def project(longitude, latitude):
     return (30 + (longitude+178)*1.40, 357 + (82-latitude)*0.47)
 
 
-def map_strip(draw):
-    box(draw, (28, 332, 995, 432), WASH)
+def map_badge(image, number, x, y):
+    radius = 16
+    half_width = radius if len(number) == 2 else 32
+    badge = Image.new("RGB", (2 * half_width + 1, 2 * radius + 1), DARK_RED)
+    shape = Image.new("1", badge.size)
+    ImageDraw.Draw(shape).rounded_rectangle((0, 0, badge.width-1, badge.height-1),
+                                            radius=radius, fill=1)
+    # Keep the numerals tall enough to read after thumbnail downsampling.
+    mask = Image.new("L", (18 * len(number), 26))
+    label(ImageDraw.Draw(mask), number, 0, 0, *mask.size, 28, style="mono", fill=255,
+          align="center")
+    mask = mask.crop(mask.getbbox())
+    mask = mask.resize((2 * half_width - 8, mask.height), Image.Resampling.LANCZOS)
+    badge.paste(WHITE, ((badge.width-mask.width)//2, (badge.height-mask.height)//2), mask)
+    image.paste(badge, (x-half_width, y-radius), shape)
+
+
+def map_strip(image, draw):
+    box(draw, (28, 332, 995, 454), WASH)
     stroke(draw, ((28,332),(996,332)), INK)
     label(draw, "THE WORLD MAP", 36, 337, 350, 15, 14, fill=ACCENT)
     label(draw, "STORY LOCATIONS", 545, 337, 400, 14, 12, style="mono", fill=ACCENT)
@@ -433,59 +455,53 @@ def map_strip(draw):
         stroke(draw, ((x, y1), (x, y2)), SHADE, 1)
     for continent in LAND:
         points = [project(*coordinate) for coordinate in continent]
-        poly(draw, points, SHADE)
-        stroke(draw, points + points[:1], LINE, 1)
+        poly(draw, points, "#ad9e87")
+        stroke(draw, points + points[:1], "#70604e", 2)
 
-    number_boxes = []
-    pins = []
-    pin_offsets = {"Ottawa": (1, -2), "Pyongyang": (0, -3), "Seoul": (0, 3)}
+    badges = []
     for index, (city, ids, longitude, latitude, dx, dy) in enumerate(MAP_POINTS):
         number = "/".join(f"{story_id:02}" for story_id in ids)
-        x, y = project(longitude, latitude)
-        bx, by = round(x+dx), round(y+dy)
-        w = 30 if len(ids) > 1 else 17
-        px, py = pin_offsets.get(city, (0, 0))
-        x, y = x + px, y + py
-        stroke(draw, ((x,y),(bx,by+4)), ACCENT, 1)
-        pins.append((x, y))
-        number_boxes.append((number, bx-w//2, by, w))
+        x, y = (round(value) for value in project(longitude, latitude))
+        bx, by = x + dx, y + dy
+        stroke(draw, ((x, y), (bx, by)), INK, 2)
+        badges.append((number, bx, by))
         column, row = divmod(index, 5)
-        kx, ky = 545 + 149 * column, 354 + 14 * row
-        label(draw, number, kx, ky, 37, 12, 10, style="mono", fill=ACCENT)
-        label(draw, city, kx+39, ky, 106, 14, 12)
-    for x, y in pins:
-        disk(draw, x, y, 2.5, ACCENT, WHITE)
-    for number, x, y, w in number_boxes:
-        assert 28 <= x and x+w <= 532 and 352 <= y and y+11 <= 429
-        for other_number, other_x, other_y, other_w in number_boxes:
-            if (number, x, y) == (other_number, other_x, other_y):
-                continue
-            assert (x+w <= other_x or other_x+other_w <= x or y+11 <= other_y
-                    or other_y+11 <= y), (number, other_number)
-        box(draw, (x, y, x+w-1, y+10), WHITE)
-        label(draw, number, x, y, w, 11, 9, style="mono", fill=ACCENT, align="center")
+        kx, ky = 545 + 149 * column, 356 + 18 * row
+        label(draw, number, kx, ky, 38, 16, 14, minimum=12, style="mono", fill=ACCENT)
+        label(draw, city, kx+45, ky, 102, 16, 16, minimum=14)
+    for number, x, y in badges:
+        map_badge(image, number, x, y)
 
 
 def story_grid(draw):
-    for row in range(13):
-        y = 439 + row * 32
+    # Reclaim 2 px from each of the first 11 rows and keep the edition box fixed.
+    row_heights = (30,) * 11 + (32, 32)
+    row_tops = []
+    y = 461
+    for row, height in enumerate(row_heights):
+        row_tops.append(y)
         if row % 2 == 0:
-            box(draw, (28, y, 995, y+31), WASH)
+            box(draw, (28, y, 995, y+height-1), WASH)
         stroke(draw, ((28,y),(996,y)), LINE, 1)
+        y += height
     for x in (351, 676):
-        stroke(draw, ((x,439),(x,854)), LINE, 1)
+        stroke(draw, ((x,row_tops[0]),(x,y-1)), LINE, 1)
 
     for index, (story_id, region, headline, summary) in enumerate(GRID):
         column, row = divmod(index, 13)
-        x, y = 28 + column * 325, 439 + row * 32
+        x, y = 28 + column * 325, row_tops[row]
+        compact = row_heights[row] == 30
+        detail_top = y + (19 if compact else 20)
+        detail_height = 11 if compact else 12
         label(draw, f"{story_id:02}", x+4, y+2, 22, 16, 12, style="mono", fill=ACCENT)
-        label(draw, headline, x+27, y+1, 289, 19, 22, minimum=20)
-        label(draw, summary, x+27, y+20, 197, 12, 13, style="regular", minimum=11)
+        label(draw, headline, x+27, y+1, 289, 18 if compact else 19, 22, minimum=19)
+        label(draw, summary, x+27, detail_top, 197, detail_height, 13,
+              style="regular", minimum=11)
         date_tag = f"{REGION_TAGS[region]} · 4 DEC"
-        label(draw, date_tag, x+227, y+20, 89, 11, 9, style="mono", fill=GRAY, align="right")
+        label(draw, date_tag, x+227, detail_top, 89, 11, 9, style="mono", fill=GRAY, align="right")
 
     # The final column has two spare cells. Use them to explain the edition labels.
-    x, y = 678, 439 + 11 * 32
+    x, y = 678, row_tops[11]
     box(draw, (x, y, 995, 854), PALE)
     label(draw, "ABOUT THIS EDITION", x+12, y+6, 305, 19, 17, fill=ACCENT)
     label(draw, "Every story carries the edition date.", x+12, y+27, 300, 16, 13, style="regular")
@@ -517,18 +533,64 @@ def timeline_strip(draw):
         label(draw, line2, x, 987, 115, 13, 11, style="regular", fill=WHITE)
 
 
+# Retain the v2 palette and its equidistant color choices so updating the map
+# markers leaves the rest of the PNG pixel-identical to v2.
+EDITION_PALETTE = bytes.fromhex("""
+    fffdf6 fdfaf3 fbf8f1 fbf8ef faf8f1 faf7ee f8f5ec f7f4ec
+    f6f3ea f4f1e8 f8f0e7 f6f0e3 f2f0e7 f4efe3 f3ece1 f0ede5
+    efebe0 efe9dd ece9e1 f3e7de eee7db eee7d9 ebe7de ece5d9
+    e8e5dc eae1d6 e3e0d6 e2ddd3 e3dacf ddd9d0 dad8d0 dbd6ca
+    d9d6ce d8d6d0 e8d5cc dfd5c6 d8d5cd ddd3c8 d5d2ca d4d0c4
+    deccc2 d2cfc7 cfcbc2 cdc8bf c9c7be f0bfb4 d9b9b2 c8c4ba
+    c6c0b5 c2c0b8 bebab1 bbb9b1 bbb0a0 b8b6ae b7b3ab b4b0a7
+    b1afa8 d1a099 b1aaa2 adaaa2 ad9e87 aaa7a0 a6a49d a3a098
+    9e9c95 9a9790 b4938b 94928c b8827e 908e88 8c8a84 89857e
+    85837d 82817b 807e78 7c7b75 7c7972 787772 73726c bd5f5b
+    985856 716c64 70604e 735d58 6c6c67 696862 66645f 645e57
+    605f5b 5c5c57 5b5954 585651 545450 56514b 4f4f4b 4c4c48
+    514941 494945 af3c3b a82b2a a52424 763337 692025 671d22
+    474643 444440 41423e 3f3f3c 3d3d3a 3b3b38 3a3a37 383835
+    363633 343431 32322f 30302e 2d2e2b 2c2c2a 2a2b29 292a28
+    282826 262725 242523 232422 232421 232321 212220 20211f
+""")
+# Three RGB bytes followed by the v2 palette index for that color.
+EDITION_PALETTE_TIES = bytes.fromhex("""
+    28272478 2b2c2975 2f2f2c73 35353270 45454268 46454168
+    66666255 68666055 69665f55 706e6851 7770664e 7a78714c
+    877f7649 8c8c8845 8d8c8745 afa99e3a afaba23a bcbbb532
+    bdb8ad32 bdb8b032 cdc6ba2b cfc6b82b d4cabc2a d9d7d11e
+    e3ddd01b eee4de14 f2eae40e f4ece60d f4eee10d f5f2e908
+    f9f6ed05 fcf9f201
+""")
+
+
+def save_edition(image, output):
+    palette = tuple(zip(EDITION_PALETTE[::3], EDITION_PALETTE[1::3], EDITION_PALETTE[2::3]))
+    tie_choices = zip(EDITION_PALETTE_TIES[::4], EDITION_PALETTE_TIES[1::4],
+                      EDITION_PALETTE_TIES[2::4], EDITION_PALETTE_TIES[3::4])
+    indices = {(r, g, b): index for r, g, b, index in tie_choices}
+    for _, color in image.getcolors(image.width * image.height):
+        if color not in indices:
+            indices[color] = min(reversed(range(len(palette))),
+                                 key=lambda index: dist(color, palette[index]))
+    indexed = Image.new("P", image.size)
+    indexed.putpalette(EDITION_PALETTE)
+    indexed.putdata([indices[color] for color in image.getdata()])
+    indexed.save(output, optimize=True)
+
+
 def render(output):
     image = Image.new("RGB", (SIZE, SIZE), PAPER)
     draw = ImageDraw.Draw(image)
     masthead(draw)
     lead_band(image, draw)
-    map_strip(draw)
+    map_strip(image, draw)
     story_grid(draw)
     scene_strip(image, draw)
     timeline_strip(draw)
     label(draw, "Sources: Reuters · AFP · AP · KCNA · Al Jazeera · Copernicus · WMO · BLS · ADP · Full source list in CONTENT.md — Edition date 4 DEC 2026",
           28, 1005, 968, 15, 11, style="regular", align="center")
-    image.quantize(colors=128, dither=Image.Dither.NONE).save(output, optimize=True)
+    save_edition(image, output)
 
 
 if __name__ == "__main__":
